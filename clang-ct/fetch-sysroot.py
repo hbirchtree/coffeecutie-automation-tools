@@ -13,6 +13,7 @@ as -security or archive.raspberrypi.org after the base distribution.
 """
 
 import argparse
+import gzip
 import hashlib
 import lzma
 import os
@@ -70,10 +71,14 @@ def load_repos(repos, arch):
     for repo in repos:
         mirror, suite, components = repo.split()
         for component in components.split(','):
-            url = f'{mirror}/dists/{suite}/{component}/binary-{arch}/Packages.xz'
-            print(f' * Fetching {url}', file=sys.stderr)
-            index = lzma.decompress(fetch(url)).decode('utf-8')
-            packages.update(parse_packages(index, mirror))
+            base = f'{mirror}/dists/{suite}/{component}/binary-{arch}/Packages'
+            print(f' * Fetching {base}', file=sys.stderr)
+            try:
+                index = lzma.decompress(fetch(f'{base}.xz'))
+            except RuntimeError:
+                # Some repositories, e.g. archive.raspberrypi.com, only carry .gz
+                index = gzip.decompress(fetch(f'{base}.gz'))
+            packages.update(parse_packages(index.decode('utf-8'), mirror))
     provides = {}
     for name, fields in packages.items():
         for virtual in split_relations(fields.get('Provides', '')):

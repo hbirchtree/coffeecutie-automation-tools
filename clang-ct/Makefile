@@ -21,11 +21,26 @@ DEBIAN_RELEASE   ?= bullseye
 RASPBIAN_RELEASE ?= bookworm
 DEBIAN_REPO      ?= http://deb.debian.org/debian $(DEBIAN_RELEASE) main
 RASPBIAN_REPO    ?= http://raspbian.raspberrypi.com/raspbian $(RASPBIAN_RELEASE) main
+# Raspberry Pi's own packages (VideoCore, libcamera, Pi builds of Mesa/libdrm)
+# layered over Raspbian for armv6; opt in with RASPBERRYPI_REPO=1
+RASPBERRYPI_REPO ?=
+RASPBERRYPI_REPO_URL ?= http://archive.raspberrypi.com/debian $(RASPBIAN_RELEASE) main
 
 # Packages installed into every sysroot; dependencies are resolved automatically.
-# Add e.g. libx11-dev or libwayland-dev through SYSROOT_EXTRA_PACKAGES.
+# SYSROOT_EXTRA_PACKAGES_<triple> adds packages to a single target.
 SYSROOT_PACKAGES       ?= libc6-dev linux-libc-dev
-SYSROOT_EXTRA_PACKAGES ?=
+SYSROOT_EXTRA_PACKAGES ?= $(SDL2_PACKAGES)
+
+# Build dependencies of libsdl2-dev (without SDL itself), using package names
+# common to Debian bullseye and Raspbian bookworm
+SDL2_PACKAGES := \
+	libasound2-dev libdbus-1-dev libdrm-dev libegl-dev libgbm-dev libgl-dev \
+	libgles-dev libibus-1.0-dev libpulse-dev libsamplerate0-dev libsndio-dev \
+	libudev-dev libwayland-dev libx11-dev libxcursor-dev libxext-dev \
+	libxfixes-dev libxi-dev libxinerama-dev libxkbcommon-dev libxrandr-dev \
+	libxss-dev libxt-dev libxv-dev libxxf86vm-dev
+# libdecor is only packaged from bookworm onwards
+SYSROOT_EXTRA_PACKAGES_armv6-unknown-linux-gnueabihf ?= libdecor-0-dev
 
 TARGETS := \
 	x86_64-unknown-linux-gnu \
@@ -58,7 +73,8 @@ ARCH_armv6-unknown-linux-gnueabihf   := armhf
 REPOS_x86_64-unknown-linux-gnu       := --repo "$(DEBIAN_REPO)"
 REPOS_aarch64-unknown-linux-gnu      := --repo "$(DEBIAN_REPO)"
 REPOS_armv7-unknown-linux-gnueabihf := --repo "$(DEBIAN_REPO)"
-REPOS_armv6-unknown-linux-gnueabihf  := --repo "$(RASPBIAN_REPO)"
+REPOS_armv6-unknown-linux-gnueabihf  := --repo "$(RASPBIAN_REPO)" \
+	$(if $(RASPBERRYPI_REPO),--repo "$(RASPBERRYPI_REPO_URL)")
 
 FLAGS_x86_64-unknown-linux-gnu       :=
 FLAGS_aarch64-unknown-linux-gnu      :=
@@ -102,13 +118,13 @@ $(SRC)/.extracted: $(LLVM_TARBALL)
 # Sysroots
 #
 
-$(SYSROOTS)/%/sysroot.manifest: fetch-sysroot.py
+$(SYSROOTS)/%/sysroot.manifest: fetch-sysroot.py Makefile
 	./fetch-sysroot.py \
 		$(REPOS_$*) \
 		--arch $(ARCH_$*) \
 		--cache $(DOWNLOADS)/debs-$(ARCH_$*)-$(if $(findstring armv6,$*),raspbian,debian) \
 		--output $(SYSROOTS)/$* \
-		$(SYSROOT_PACKAGES) $(SYSROOT_EXTRA_PACKAGES)
+		$(SYSROOT_PACKAGES) $(SYSROOT_EXTRA_PACKAGES) $(SYSROOT_EXTRA_PACKAGES_$*)
 
 #
 # LLVM
